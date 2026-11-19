@@ -1,6 +1,7 @@
 """Отправка сообщений в Telegram через Bot API.
 
-Токен бота и id чата — в secrets/telegram.json (создаёт владелец, см. scripts/telegram_setup.py):
+Токен бота и id чата читаются из TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID.
+Fallback — secrets/telegram.json (создаёт владелец, см. scripts/telegram_setup.py):
     {
       "bot_token": "123456:ABC…",
       "chat_id": 123456789
@@ -9,6 +10,7 @@
 """
 
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -25,12 +27,16 @@ class TelegramError(Exception):
 
 
 def load_secrets() -> dict[str, Any]:
-    assert config.TELEGRAM_SECRETS.exists(), (
-        f"Нет файла {config.TELEGRAM_SECRETS}. Создайте его с токеном бота: {{\"bot_token\": \"…\"}}, "
-        "затем: python -m scripts.telegram_setup"
-    )
-    secrets = json.loads(config.TELEGRAM_SECRETS.read_text(encoding="utf-8"))
-    assert secrets.get("bot_token"), f"В {config.TELEGRAM_SECRETS} нет bot_token"
+    secrets: dict[str, Any] = {}
+    if config.TELEGRAM_SECRETS.exists():
+        secrets = json.loads(config.TELEGRAM_SECRETS.read_text(encoding="utf-8"))
+    secrets["bot_token"] = os.environ.get("TELEGRAM_BOT_TOKEN") or secrets.get("bot_token")
+    secrets["chat_id"] = os.environ.get("TELEGRAM_CHAT_ID") or secrets.get("chat_id")
+    if not secrets.get("bot_token"):
+        raise TelegramError(
+            "Нет токена Telegram. Задайте TELEGRAM_BOT_TOKEN или запустите: "
+            "python -m scripts.telegram_setup"
+        )
     return secrets
 
 

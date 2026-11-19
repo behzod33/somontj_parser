@@ -7,6 +7,7 @@
     4. download_photos  — фото в data/photos/, пути в БД
     5. build_clean      — очистка и сборка чистых таблиц
     6. notify           — уведомления в Telegram о новых и подешевевших (если настроен secrets/telegram.json)
+    7. sync_postgres    — копия очищенных таблиц в PostgreSQL (только с --postgres)
 
 Фильтр: по умолчанию filters/default.json (формат и параметры — в somontj/filters.py).
 Он применяется на этапе 1; этапы 2 и 3 берут только объявления, найденные этим обходом.
@@ -39,6 +40,11 @@ def main() -> None:
     parser.add_argument("--skip-photos", action="store_true", help="не скачивать фото")
     parser.add_argument("--skip-contacts", action="store_true", help="не собирать телефоны и отзывы")
     parser.add_argument("--skip-notify", action="store_true", help="не отправлять уведомления в Telegram")
+    parser.add_argument(
+        "--postgres",
+        action="store_true",
+        help="после очистки синхронизировать данные в PostgreSQL через POSTGRES_DSN",
+    )
     parser.add_argument("--limit", type=int, default=None, help="сколько объявлений обработать на этапах 2 и 3")
     filters.add_filter_arguments(parser)
     args = parser.parse_args()
@@ -63,10 +69,19 @@ def main() -> None:
         run_stage("scripts.download_photos", rubric_args + limit_args)
     run_stage("scripts.build_clean", [])
     if not args.skip_notify and config.TELEGRAM["enabled"]:
-        if config.TELEGRAM_SECRETS.exists():
+        if (
+            config.TELEGRAM_SECRETS.exists()
+            or config.TELEGRAM_BOT_TOKEN
+        ):
             run_stage("scripts.notify", rubric_args)
         else:
-            print("Уведомления в Telegram не настроены (нет secrets/telegram.json) — пропускаются", flush=True)
+            print(
+                "Уведомления в Telegram не настроены "
+                "(нет secrets/telegram.json и TELEGRAM_BOT_TOKEN) — пропускаются",
+                flush=True,
+            )
+    if args.postgres:
+        run_stage("scripts.sync_postgres", [])
     print("\nOK: все этапы выполнены", flush=True)
 
 

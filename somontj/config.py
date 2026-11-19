@@ -5,6 +5,7 @@
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -35,8 +36,10 @@ SECRETS_DIR = _path("secrets_dir")  # сессия аккаунта; в git не
 SESSION_PATH = _path("session_path")
 TELEGRAM_SECRETS = _path("telegram_secrets")  # токен бота и id чата; в git не попадает
 TELEGRAM = SETTINGS["telegram"]
+POSTGRES = SETTINGS["postgres"]
 FILTERS_DIR = _path("filters_dir")
 DEFAULT_FILTERS_FILE = _path("default_filters_file")
+DEFAULT_FILTERS_URL = SETTINGS["paths"]["default_filters_url"]
 DISTRICTS_FILE = _path("districts_file")
 WEB_HISTORY_DB = _path("web_history_db")  # история мини-сайта: поиски и просмотренные объявления
 
@@ -59,9 +62,13 @@ COMMIT_EVERY = int(SETTINGS["crawl"]["commit_every"])  # сохранять в �
 PHONE_LIMIT_PER_RUN = int(SETTINGS["contacts"]["phone_limit_per_run"])  # показов телефона за запуск
 MAX_REVIEW_PAGES = int(SETTINGS["contacts"]["max_review_pages"])
 DEFAULT_PHOTO_SIZE = SETTINGS["photos"]["default_size"]
+DB_BUSY_TIMEOUT_SEC = float(SETTINGS["database"]["busy_timeout_sec"])
+DB_BUSY_RETRIES = int(SETTINGS["database"]["busy_retries"])
+DB_BUSY_RETRY_DELAY_SEC = float(SETTINGS["database"]["busy_retry_delay_sec"])
 
-# Вход в аккаунт: установленный Edge (свой Chromium Playwright не скачивается — сеть подменяет SSL-сертификат)
-BROWSER_CHANNEL = SETTINGS["auth"]["browser_channel"]
+# Вход в аккаунт: браузер, найденный в системе
+BROWSER_ENGINE = SETTINGS["auth"]["browser_engine"]
+BROWSER_EXECUTABLE = SETTINGS["auth"].get("browser_executable")
 LOGIN_CHECK_EVERY_SEC = float(SETTINGS["auth"]["login_check_every_sec"])
 LOGIN_TIMEOUT_MIN = int(SETTINGS["auth"]["login_timeout_min"])
 RECON_WAIT_AFTER_ACTION_MS = int(SETTINGS["auth"]["recon_wait_after_action_ms"])
@@ -84,3 +91,7 @@ SELLER_KIND = SETTINGS["seller_kind"]
 FILTER_URL_IGNORED_KEYS = set(SETTINGS["filter_from_url"]["ignored_query_keys"])
 RECON = SETTINGS["recon"]
 WEB = SETTINGS["web"]
+
+POSTGRES_DSN = os.environ.get(POSTGRES["dsn_env"], "")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")

@@ -159,7 +159,11 @@ def main() -> None:
     log = NetworkLog()
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=config.BROWSER_CHANNEL, headless=not args.headed)
+        browser_type = getattr(playwright, config.BROWSER_ENGINE)
+        launch_options: dict[str, Any] = {"headless": not args.headed}
+        if config.BROWSER_EXECUTABLE:
+            launch_options["executable_path"] = config.BROWSER_EXECUTABLE
+        browser = browser_type.launch(**launch_options)
         context = browser.new_context(storage_state=config.SESSION_PATH, locale="ru-RU")
         page = context.new_page()
         page.on("response", log.on_response)

@@ -58,7 +58,8 @@ def was_sent(connection: sqlite3.Connection, kind: str, key: str) -> bool:
 
 
 def mark_sent(connection: sqlite3.Connection, kind: str, key: str, ad_id: int | None) -> None:
-    connection.execute(
+    db.write_with_retry(
+        connection,
         "INSERT OR IGNORE INTO notifications_sent (kind, key, ad_id, sent_at) VALUES (?, ?, ?, ?)",
         (kind, key, ad_id, db.now_utc()),
     )

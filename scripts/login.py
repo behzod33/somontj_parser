@@ -48,7 +48,11 @@ def main() -> None:
     deadline = time.monotonic() + args.timeout_min * 60
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=config.BROWSER_CHANNEL, headless=False)
+        browser_type = getattr(playwright, config.BROWSER_ENGINE)
+        launch_options = {"headless": False}
+        if config.BROWSER_EXECUTABLE:
+            launch_options["executable_path"] = config.BROWSER_EXECUTABLE
+        browser = browser_type.launch(**launch_options)
         context = browser.new_context(locale="ru-RU")
         page = context.new_page()
         page.goto(config.SITE_URL + "/")

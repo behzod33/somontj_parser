@@ -23,8 +23,13 @@ KEY_FACTS: dict[str, str] = config.WEB["key_facts"]
 UNITS: dict[str, str] = config.WEB["units"]
 
 CSS = """
-:root { --green: #1f6f43; --green-light: #e7f3ec; --bg: #f3f4f6; --card: #fff; --text: #1d1d1f; --muted: #6b7280;
-        --line: #e5e7eb; --warn: #fff1dc; --bad: #fde2e2; --ok: #dcf5e4; }
+:root { color-scheme: light; --green: #1f6f43; --green-light: #e7f3ec; --bg: #f3f4f6; --card: #fff;
+        --text: #1d1d1f; --muted: #6b7280; --line: #e5e7eb; --warn: #fff1dc; --bad: #fde2e2; --ok: #dcf5e4;
+        --input: #fff; --badge: #eef0f3; --photo: #e5e7eb; --pre: #f7f7f8; --shadow: rgba(0,0,0,.12); }
+:root[data-theme="dark"] { color-scheme: dark; --green: #4dbb7a; --green-light: #173c2a; --bg: #111513;
+        --card: #1b211e; --text: #ecf2ee; --muted: #a6b0aa; --line: #334039; --warn: #4b3a1d;
+        --bad: #512929; --ok: #1d4930; --input: #242c27; --badge: #303a34; --photo: #242b27;
+        --pre: #151a17; --shadow: rgba(0,0,0,.4); }
 * { box-sizing: border-box; }
 body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: var(--bg);
        color: var(--text); font-size: 14px; }
@@ -34,8 +39,11 @@ header .inner { max-width: 1240px; margin: 0 auto; padding: 8px 16px; display: f
                 flex-wrap: wrap; }
 header a { color: #fff; text-decoration: none; font-weight: 600; padding: 4px 8px; border-radius: 6px; }
 header a.active, header a:hover { background: rgba(255,255,255,.18); }
-header form { margin-left: auto; }
-header input { padding: 6px 10px; border-radius: 6px; border: 0; width: 220px; max-width: 50vw; }
+header .search-and-theme { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+header input { padding: 6px 10px; border-radius: 6px; border: 0; width: 220px; max-width: 50vw;
+               background: var(--input); color: var(--text); }
+.theme-toggle { border: 0; border-radius: 6px; background: rgba(255,255,255,.18); color: #fff;
+                width: 32px; height: 32px; cursor: pointer; font-size: 17px; }
 main { max-width: 1240px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 22px; margin: 0 0 8px; }
 h2 { font-size: 18px; margin: 0 0 10px; }
@@ -44,7 +52,7 @@ h3 { font-size: 16px; margin: 0 0 8px; }
        box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 .muted { color: var(--muted); font-size: 12px; }
 .price { font-weight: 700; font-size: 18px; }
-.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: #eef0f3;
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--badge);
          margin: 2px 2px 0 0; white-space: nowrap; }
 .badge.warn { background: var(--warn); } .badge.bad { background: var(--bad); } .badge.ok { background: var(--ok); }
 .btn { display: inline-block; padding: 7px 12px; border-radius: 8px; background: var(--green); color: #fff;
@@ -55,7 +63,7 @@ td, th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: lef
 th { color: var(--muted); font-weight: 600; font-size: 12px; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 .table-wrap { overflow-x: auto; }
-pre { background: #f7f7f8; padding: 10px; overflow: auto; max-height: 420px; font-size: 12px; border-radius: 6px; }
+pre { background: var(--pre); padding: 10px; overflow: auto; max-height: 420px; font-size: 12px; border-radius: 6px; }
 details summary { cursor: pointer; color: var(--green); margin: 6px 0; }
 
 /* Фильтры */
@@ -64,7 +72,7 @@ details.filters-wrap > summary::-webkit-details-marker { display: none; }
 form.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 form.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 form.filters input, form.filters select { padding: 6px; font-size: 14px; border: 1px solid var(--line);
-                                          border-radius: 6px; background: #fff; width: 100%; }
+                                          border-radius: 6px; background: var(--input); color: var(--text); width: 100%; }
 form.filters .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; grid-column: 1 / -1; }
 form.filters .checks label { flex-direction: row; align-items: center; gap: 5px; color: var(--text); font-size: 13px; }
 form.filters .checks input { width: auto; }
@@ -76,9 +84,9 @@ form.filters .actions { display: flex; gap: 8px; align-items: end; }
 /* Карточки */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
 .card { background: var(--card); border-radius: 10px; overflow: hidden; text-decoration: none; color: inherit;
-        box-shadow: 0 1px 2px rgba(0,0,0,.06); transition: box-shadow .15s; display: flex; flex-direction: column; }
-.card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.12); }
-.card .photo { position: relative; aspect-ratio: 4 / 3; background: #e5e7eb; overflow: hidden; flex: none; }
+        box-shadow: 0 1px 2px var(--shadow); transition: box-shadow .15s; display: flex; flex-direction: column; }
+.card:hover { box-shadow: 0 4px 14px var(--shadow); }
+.card .photo { position: relative; aspect-ratio: 4 / 3; background: var(--photo); overflow: hidden; flex: none; }
 .card .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .card .photo .count { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.6); color: #fff;
                       font-size: 11px; padding: 2px 7px; border-radius: 999px; }
@@ -221,11 +229,38 @@ def layout(title: str, body: str, active: str = "", search: str = "") -> str:
     )
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(() => {{
+  const saved = localStorage.getItem("somontj-theme");
+  const theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+}})();
+</script>
 <title>{esc(title)}</title><style>{CSS}</style></head>
 <body><header><div class="inner">{nav}
+<div class="search-and-theme">
 <form action="/" method="get"><input name="q" placeholder="Поиск по тексту…" value="{esc(search)}"></form>
+<button class="theme-toggle" type="button" aria-label="Переключить тему" title="Переключить тему">☀</button>
+</div>
 </div></header>
-<main>{body}</main></body></html>"""
+<main>{body}</main>
+<script>
+(() => {{
+  const button = document.querySelector(".theme-toggle");
+  const refresh = () => {{
+    const dark = document.documentElement.dataset.theme === "dark";
+    button.textContent = dark ? "☀" : "☾";
+    button.setAttribute("aria-label", dark ? "Включить светлую тему" : "Включить тёмную тему");
+  }};
+  button.addEventListener("click", () => {{
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("somontj-theme", next);
+    refresh();
+  }});
+  refresh();
+}})();
+</script></body></html>"""
 
 
 def pretty_json(text: str | None) -> str:

@@ -19,6 +19,11 @@
     "default_rubric_id": 217,
     "commit_every": 50
   },
+  "database": {
+    "busy_timeout_sec": 60,
+    "busy_retries": 3,
+    "busy_retry_delay_sec": 2
+  },
   "contacts": {
     "phone_limit_per_run": 50,
     "max_review_pages": 50
@@ -27,7 +32,8 @@
     "default_size": "orig"
   },
   "auth": {
-    "browser_channel": "msedge",
+    "browser_engine": "chromium",
+    "browser_executable": null,
     "login_check_every_sec": 3,
     "login_timeout_min": 15,
     "recon_wait_after_action_ms": 3000
@@ -43,6 +49,7 @@
     "telegram_secrets": "secrets/telegram.json",
     "filters_dir": "filters",
     "default_filters_file": "filters/default.json",
+    "default_filters_url": "https://somon.tj/nedvizhimost/arenda-kvartir/otoplenie---10/ploshad_min---50/type-appartment-rent---2/dushanbe/?price_min=3000&price_max=4998",
     "districts_file": "settings/districts.json",
     "web_history_db": "data/web_history.db"
   },
@@ -104,6 +111,13 @@
     "send_photo": true,
     "include_phone": false,
     "pause_between_messages_sec": 1.1
+  },
+  "postgres": {
+    "description": "Синхронизация очищенных таблиц SQLite в PostgreSQL. DSN хранится только в переменной окружения и не попадает в git.",
+    "dsn_env": "POSTGRES_DSN",
+    "schema": "somontj",
+    "batch_size": 500,
+    "connect_timeout_sec": 10
   },
   "web": {
     "port": 8000,

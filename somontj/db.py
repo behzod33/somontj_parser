@@ -7,6 +7,7 @@
 
 import json
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -271,11 +272,27 @@ CLEAN_TABLES = ["ads", "ad_attributes", "sellers", "seller_reviews"]
 def connect() -> sqlite3.Connection:
     """Открывает БД и создаёт таблицы, если их ещё нет."""
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(config.DB_PATH)
+    connection = sqlite3.connect(config.DB_PATH, timeout=config.DB_BUSY_TIMEOUT_SEC)
     connection.row_factory = sqlite3.Row
+    connection.execute(f"PRAGMA busy_timeout = {int(config.DB_BUSY_TIMEOUT_SEC * 1000)}")
     connection.executescript(SCHEMA)
     _add_missing_columns(connection)
     return connection
+
+
+def write_with_retry(connection: sqlite3.Connection, statement: str, parameters: tuple[Any, ...]) -> None:
+    """Записывает строку, повторяя только временную блокировку SQLite."""
+    for attempt in range(config.DB_BUSY_RETRIES + 1):
+        try:
+            connection.execute(statement, parameters)
+            return
+        except sqlite3.OperationalError as error:
+            message = str(error).lower()
+            if "database is locked" not in message and "database is busy" not in message:
+                raise
+            if attempt >= config.DB_BUSY_RETRIES:
+                raise
+            time.sleep(config.DB_BUSY_RETRY_DELAY_SEC)
 
 
 def _add_missing_columns(connection: sqlite3.Connection) -> None:
