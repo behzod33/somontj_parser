@@ -1,0 +1,130 @@
+{
+  "description": "Все настройки проекта. Код читает их через somontj/config.py. Пути — от корня проекта.",
+  "site": {
+    "url": "https://somon.tj",
+    "api_path": "/api"
+  },
+  "requests": {
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+    "delay_sec": 1.2,
+    "timeout_sec": 30,
+    "max_retries": 3
+  },
+  "api_limits": {
+    "page_size": 500,
+    "max_results_per_query": 30000,
+    "price_search_max": 1000000000
+  },
+  "crawl": {
+    "default_rubric_id": 217,
+    "commit_every": 50
+  },
+  "contacts": {
+    "phone_limit_per_run": 50,
+    "max_review_pages": 50
+  },
+  "photos": {
+    "default_size": "orig"
+  },
+  "auth": {
+    "browser_channel": "msedge",
+    "login_check_every_sec": 3,
+    "login_timeout_min": 15,
+    "recon_wait_after_action_ms": 3000
+  },
+  "paths": {
+    "data_dir": "data",
+    "recon_dir": "data/recon",
+    "auth_recon_dir": "data/recon/auth",
+    "photos_dir": "data/photos",
+    "db_path": "data/somon.db",
+    "secrets_dir": "secrets",
+    "session_path": "secrets/somon_session.json",
+    "telegram_secrets": "secrets/telegram.json",
+    "filters_dir": "filters",
+    "default_filters_file": "filters/default.json",
+    "districts_file": "settings/districts.json",
+    "web_history_db": "data/web_history.db"
+  },
+  "cleaning": {
+    "city_center_tolerance_deg": 0.001,
+    "shared_point_min_sellers": 10,
+    "plausible": {
+      "description": "Границы правдоподобных значений. Значение вне границ не удаляется, а записывается в ads.quality_issues; неправдоподобная площадь не идёт в area_m2 и price_per_m2.",
+      "area_min_m2": 15,
+      "area_max_m2_per_room": 120,
+      "price_min": 1000,
+      "price_per_m2_min": 20,
+      "price_per_m2_max": 500
+    },
+    "shared_point_description": "Координаты-заглушка: точка ровно та же у стольких или больше разных авторов (сайт ставит её, когда автор не отметил место на карте)."
+  },
+  "changes": {
+    "description": "Какие поля объявления сравниваются между обходами (raw_ad_changes). card_fields — при их изменении подробная карточка перезагружается (crawl_details).",
+    "tracked_fields": ["price", "title", "description", "raise_dt", "images", "attrs", "city"],
+    "card_fields": ["price", "title", "description", "images", "attrs", "city"]
+  },
+  "duplicates": {
+    "description": "Дубли: одинаковое описание (после очистки от знаков и регистра, не короче min_description_length) или одинаковый файл фото (md5) в разных объявлениях.",
+    "min_description_length": 80
+  },
+  "seller_kind": {
+    "description": "Агент или собственник — по признакам, правила по порядку: аккаунт компании → агент; объявлений на сайте ≥ agent_min_ads → агент; в его объявлениях есть agent_words → агент; объявлений ≤ owner_max_ads → собственник (вероятно); иначе не определено.",
+    "agent_min_ads": 10,
+    "owner_max_ads": 2,
+    "agent_words": ["агентств", "риелтор", "риэлтор", "риелтер", "услуги агента", "агентские"]
+  },
+  "district_landmarks": {
+    "description": "Ориентир → район по данным: ориентир попадает в landmarks_auto, если в поле «Район» других объявлений он стоит рядом с названием района не меньше min_evidence раз и не меньше min_share из этих раз — с одним и тем же районом.",
+    "min_evidence": 3,
+    "min_share": 0.8,
+    "min_length": 3
+  },
+  "filter_from_url": {
+    "ignored_query_keys": ["saved_search", "page", "ordering", "utm_source", "utm_medium", "utm_campaign"]
+  },
+  "recon": {
+    "extra_html_labels": {
+      "attrs__remont": "Ремонт",
+      "attrs__domashnie-zhivotnyie": "Домашние животные",
+      "attrs__district": "Район"
+    },
+    "other_html_labels": ["Город", "Площадь", "Этаж", "Район", "Тип застройки"],
+    "max_codes_in_field": 20
+  },
+  "telegram": {
+    "description": "Уведомления в Telegram о новых объявлениях и снижении цены — по выборке последнего обхода (тот же фильтр, что у скачивания). Токен бота и id чата — в secrets/telegram.json (в git не попадает).",
+    "enabled": true,
+    "send_new_ads": true,
+    "send_price_drops": true,
+    "min_price_drop_pct": 3,
+    "max_age_hours": 48,
+    "max_messages_per_run": 20,
+    "skip_duplicates": true,
+    "send_photo": true,
+    "include_phone": false,
+    "pause_between_messages_sec": 1.1
+  },
+  "web": {
+    "port": 8000,
+    "timezone_offset_hours": 5,
+    "timezone_name": "Душанбе",
+    "fresh_days_options": [1, 3, 7, 14, 30],
+    "history_limit": 30,
+    "page_size": 24,
+    "similar_limit": 6,
+    "top_districts": 25,
+    "top_sellers": 15,
+    "price_buckets": 12,
+    "area_attr_key": "attrs__ploshad",
+    "floor_attr_key": "attrs__etaj",
+    "key_facts": {
+      "attrs__ploshad": "{} м²",
+      "attrs__etaj": "{} этаж",
+      "attrs__remont": "{}"
+    },
+    "units": {
+      "attrs__ploshad": "м²"
+    }
+  }
+}

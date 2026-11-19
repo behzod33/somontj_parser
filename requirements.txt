@@ -1,0 +1,3 @@
+# Нужно только для входа в аккаунт (scripts/login.py, scripts/recon_auth.py).
+# Остальные скрипты работают на стандартной библиотеке Python.
+playwright==1.65.2

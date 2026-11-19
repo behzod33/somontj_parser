@@ -1,0 +1,18 @@
+# Данные: объявления, фото, личные данные продавцов
+data/
+
+# Сессия аккаунта и пароли
+secrets/
+.env
+
+# Резервные копии справочников (создаёт scripts.district_landmarks --apply)
+*.bak
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Редакторы
+.vscode/
+.idea/

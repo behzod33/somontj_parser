@@ -1,0 +1,13 @@
+{
+  "description": "Аренда квартир, Душанбе, новостройка, отопление есть, площадь от 50 м², цена 3000–4998 сомони",
+  "source_url": "https://somon.tj/nedvizhimost/arenda-kvartir/otoplenie---10/ploshad_min---50/type-appartment-rent---2/dushanbe/?price_min=3000&price_max=4998",
+  "rubric": 217,
+  "filters": {
+    "city": 511,
+    "price_min": 3000,
+    "price_max": 4998,
+    "attrs__otoplenie": 10,
+    "attrs__ploshad_min": 50,
+    "attrs__type-appartment-rent": 2
+  }
+}
