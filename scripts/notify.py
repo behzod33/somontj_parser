@@ -178,8 +178,14 @@ def photo_url(ad: sqlite3.Row) -> str | None:
 
 
 def send_events(connection: sqlite3.Connection, events: list[Event], limit: int) -> None:
-    secrets = telegram.load_secrets()
-    assert secrets.get("chat_id"), "Нет chat_id в secrets/telegram.json. Запустите: python -m scripts.telegram_setup"
+    try:
+        secrets = telegram.load_secrets()
+    except telegram.TelegramError as error:
+        raise SystemExit(f"ОШИБКА: {error}") from None
+    if not secrets.get("chat_id"):
+        raise SystemExit(
+            "Нет id чата (TELEGRAM_CHAT_ID или secrets/telegram.json). Запустите: python -m scripts.telegram_setup",
+        )
     token, chat_id = secrets["bot_token"], secrets["chat_id"]
     to_send = events[:limit]
     attributes = load_attributes(connection, [event.ad["ad_id"] for event in to_send])

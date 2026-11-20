@@ -145,6 +145,17 @@ CREATE TABLE IF NOT EXISTS photos (
 );
 CREATE INDEX IF NOT EXISTS photos_ad_id ON photos (ad_id);
 
+-- Отпечатки фото для поиска одной квартиры в разных объявлениях (заполняет scripts/photo_hashes.py).
+-- Считаются по превью; сами превью не сохраняются. Планировки (is_flatplan) не учитываются.
+CREATE TABLE IF NOT EXISTS photo_hashes (
+    image_id   INTEGER PRIMARY KEY,
+    ad_id      INTEGER NOT NULL,
+    position   INTEGER NOT NULL,           -- порядок в объявлении, 1 — главное
+    dhash      TEXT NOT NULL,              -- перцептивный хеш (dHash, 64 бита, 16 hex): похожие фото — близкие хеши
+    hashed_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS photo_hashes_ad_id ON photo_hashes (ad_id);
+
 -- ---------- Чистый слой (пересобирает scripts/build_clean.py) ----------
 
 CREATE TABLE IF NOT EXISTS ads (
@@ -190,9 +201,10 @@ CREATE TABLE IF NOT EXISTS ads (
     price_changes          INTEGER,    -- сколько раз менялась цена
     price_changed_at       TEXT,       -- когда последний раз менялась цена, UTC
     changes_count          INTEGER,    -- сколько изменений всего (цена, текст, фото, характеристики …)
-    duplicate_group        INTEGER,    -- группа дублей (одинаковое описание или одинаковое фото); NULL — дублей нет
+    duplicate_group        INTEGER,    -- одна квартира в разных объявлениях (номер = наименьший ad_id); NULL — одна
     duplicate_count        INTEGER,    -- сколько объявлений в группе
     duplicate_sellers      INTEGER,    -- сколько разных авторов в группе
+    duplicate_reason       TEXT,       -- чем связаны: похожие фото, одинаковое описание, одинаковый файл фото
     hit_count              INTEGER,
     phone_hit_count        INTEGER,
     seller_id              INTEGER,
@@ -301,6 +313,7 @@ def _add_missing_columns(connection: sqlite3.Connection) -> None:
         ("crawl_runs", "filters", "TEXT"),
         ("raw_ads", "card_outdated_at", "TEXT"),
         ("photos", "file_md5", "TEXT"),
+        ("ads", "duplicate_reason", "TEXT"),
     ]
     for table, column, column_type in added_later:
         existing = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
@@ -351,6 +364,16 @@ def select_rubric_ads(connection: sqlite3.Connection, rubric_id: int, all_ads: b
     selected = [row for row in rows if row["ad_id"] in run_ads]
     print(f"Объявления: последнего обхода №{run_id} — {len(selected)} (всего в БД по рубрике: {len(rows)})")
     return selected
+
+
+def ad_images(row: sqlite3.Row) -> list[dict[str, Any]]:
+    """Список фото объявления: из карточки, если она есть и не устарела, иначе из списка (он свежее).
+
+    row — строка из select_rubric_ads (listing_json, card_json, card_outdated_at).
+    """
+    card_is_current = row["card_json"] is not None and row["card_outdated_at"] is None
+    source_json = row["card_json"] if card_is_current else row["listing_json"]
+    return json.loads(source_json).get("images") or []
 
 
 def now_utc() -> str:

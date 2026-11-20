@@ -5,9 +5,10 @@
     2. crawl_details    — карточки объявлений и профили продавцов
     3. crawl_contacts   — телефоны (нужна сессия аккаунта, до 50 за запуск) и отзывы о продавцах
     4. download_photos  — фото в data/photos/, пути в БД
-    5. build_clean      — очистка и сборка чистых таблиц
-    6. notify           — уведомления в Telegram о новых и подешевевших (если настроен secrets/telegram.json)
-    7. sync_postgres    — копия очищенных таблиц в PostgreSQL (только с --postgres)
+    5. photo_hashes     — отпечатки фото: одна квартира в разных объявлениях (нужен Pillow из .venv)
+    6. build_clean      — очистка и сборка чистых таблиц
+    7. notify           — уведомления в Telegram о новых и подешевевших (если настроен secrets/telegram.json)
+    8. sync_postgres    — копия очищенных таблиц в PostgreSQL (только с --postgres)
 
 Фильтр: по умолчанию filters/default.json (формат и параметры — в somontj/filters.py).
 Он применяется на этапе 1; этапы 2 и 3 берут только объявления, найденные этим обходом.
@@ -23,6 +24,7 @@
 """
 
 import argparse
+import importlib.util
 import subprocess
 import sys
 
@@ -40,6 +42,11 @@ def main() -> None:
     parser.add_argument("--skip-photos", action="store_true", help="не скачивать фото")
     parser.add_argument("--skip-contacts", action="store_true", help="не собирать телефоны и отзывы")
     parser.add_argument("--skip-notify", action="store_true", help="не отправлять уведомления в Telegram")
+    parser.add_argument(
+        "--skip-photo-hashes",
+        action="store_true",
+        help="не считать отпечатки фото (поиск одной квартиры в разных объявлениях)",
+    )
     parser.add_argument(
         "--postgres",
         action="store_true",
@@ -67,12 +74,15 @@ def main() -> None:
         run_stage("scripts.crawl_contacts", contacts_args)
     if not args.skip_photos:
         run_stage("scripts.download_photos", rubric_args + limit_args)
+    if not args.skip_photo_hashes:
+        if importlib.util.find_spec("PIL") is not None:
+            run_stage("scripts.photo_hashes", rubric_args + limit_args)
+        else:
+            print("Нет Pillow — отпечатки фото пропускаются (запуск через .venv\Scripts\python)", flush=True)
     run_stage("scripts.build_clean", [])
     if not args.skip_notify and config.TELEGRAM["enabled"]:
-        if (
-            config.TELEGRAM_SECRETS.exists()
-            or config.TELEGRAM_BOT_TOKEN
-        ):
+        telegram_configured = config.TELEGRAM_SECRETS.exists() or bool(config.TELEGRAM_BOT_TOKEN)
+        if telegram_configured:
             run_stage("scripts.notify", rubric_args)
         else:
             print(

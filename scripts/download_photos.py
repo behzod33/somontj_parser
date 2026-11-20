@@ -21,7 +21,6 @@
 
 import argparse
 import hashlib
-import json
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -38,13 +37,6 @@ PHOTO_SIZES = {
 def photo_path(ad_id: int, position: int, image_id: int, extension: str) -> Path:
     """Путь файла фото: data/photos/<ad_id>/<NN>_<image_id><ext>."""
     return config.PHOTOS_DIR / str(ad_id) / f"{position:02d}_{image_id}{extension}"
-
-
-def ad_images(row: sqlite3.Row) -> list[dict[str, Any]]:
-    """Список фото объявления: из карточки, если она есть и не устарела, иначе из списка (он свежее)."""
-    card_is_current = row["card_json"] is not None and row["card_outdated_at"] is None
-    source_json = row["card_json"] if card_is_current else row["listing_json"]
-    return json.loads(source_json).get("images") or []
 
 
 def download_ad_photos(
@@ -129,7 +121,7 @@ def main() -> None:
     connection = db.connect()
     print(f"Досчитан хеш у ранее скачанных фото: {fill_missing_md5(connection)}")
     rows = db.select_rubric_ads(connection, args.rubric, args.all_ads)
-    ads = [(row["ad_id"], ad_images(row)) for row in rows]
+    ads = [(row["ad_id"], db.ad_images(row)) for row in rows]
     ads_with_photos = [(ad_id, images) for ad_id, images in ads if images]
     print(f"Убрали без фото: {len(ads) - len(ads_with_photos)} (нечего скачивать)")
     selected = ads_with_photos[: args.limit] if args.limit else ads_with_photos

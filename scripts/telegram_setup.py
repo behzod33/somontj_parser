@@ -12,10 +12,10 @@
 """
 
 import getpass
-import json
-import os
+from typing import Any
 
 from somontj import config, telegram
+from somontj.jsonfile import save_json
 
 
 def find_chat_id(token: str) -> int:
@@ -31,50 +31,52 @@ def find_chat_id(token: str) -> int:
     return chats[-1]
 
 
-def main() -> None:
-    config.SECRETS_DIR.mkdir(parents=True, exist_ok=True)
-    if config.TELEGRAM_SECRETS.exists():
-        secrets = json.loads(config.TELEGRAM_SECRETS.read_text(encoding="utf-8"))
-    else:
-        secrets = {}
-    token = os.environ.get("TELEGRAM_BOT_TOKEN") or secrets.get("bot_token")
-    if not token:
-        token = getpass.getpass("Токен от @BotFather (ввод скрыт): ").strip()
+def ask_token(saved: dict[str, Any]) -> tuple[str, bool]:
+    """Токен: из TELEGRAM_BOT_TOKEN, из файла или скрытым вводом. Возвращает (токен, записать ли в файл).
+
+    Токен из переменной окружения в файл не копируется: он и так задан вне проекта.
+    """
+    if config.TELEGRAM_BOT_TOKEN:
+        return config.TELEGRAM_BOT_TOKEN, False
+    if saved.get("bot_token"):
+        return str(saved["bot_token"]), True
+    token = getpass.getpass("Токен от @BotFather (ввод скрыт): ").strip()
     if not token:
         raise SystemExit("Токен не введён")
+    return token, True
 
-    print("## 1. Проверка токена")
+
+def main() -> None:
+    saved = telegram.read_secrets_file()
+    token, keep_token_in_file = ask_token(saved)
+
     try:
+        print("## 1. Проверка токена")
         bot = telegram.call(token, "getMe")
-    except telegram.TelegramError as error:
-        raise SystemExit(f"ОШИБКА Telegram: {error}") from None
-    print(f"OK: бот @{bot.get('username')}")
+        print(f"OK: бот @{bot.get('username')}")
 
-    print("\n## 2. Чат")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID") or secrets.get("chat_id")
-    if chat_id:
-        secrets["chat_id"] = chat_id
+        print("\n## 2. Чат")
+        chat_id = config.TELEGRAM_CHAT_ID or saved.get("chat_id") or find_chat_id(token)
         print(f"id чата: {chat_id}")
-    else:
-        try:
-            secrets["chat_id"] = find_chat_id(token)
-        except telegram.TelegramError as error:
-            raise SystemExit(f"ОШИБКА Telegram: {error}") from None
-        config.TELEGRAM_SECRETS.write_text(json.dumps(secrets, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"OK: id чата {secrets['chat_id']} записан в {config.TELEGRAM_SECRETS}")
-    secrets["bot_token"] = token
-    if not os.environ.get("TELEGRAM_BOT_TOKEN") or not os.environ.get("TELEGRAM_CHAT_ID"):
-        config.TELEGRAM_SECRETS.write_text(
-            json.dumps(secrets, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
 
-    print("\n## 3. Тестовое сообщение")
-    try:
-        telegram.send_message(token, secrets["chat_id"], "✅ Уведомления somontj_parser подключены.")
+        print("\n## 3. Тестовое сообщение")
+        telegram.send_message(token, chat_id, "✅ Уведомления somontj_parser подключены.")
+        print("OK: отправлено")
     except telegram.TelegramError as error:
         raise SystemExit(f"ОШИБКА Telegram: {error}") from None
-    print("OK: отправлено. Уведомления: python -m scripts.notify (или в составе run_all)")
+
+    # Файл нужен, только если что-то из настроек не задано переменными окружения
+    to_save: dict[str, Any] = {}
+    if keep_token_in_file:
+        to_save["bot_token"] = token
+    if not config.TELEGRAM_CHAT_ID:
+        to_save["chat_id"] = chat_id
+    if to_save:
+        save_json(to_save, config.TELEGRAM_SECRETS)
+        print(f"Записано: {config.TELEGRAM_SECRETS} ({', '.join(to_save)})")
+    else:
+        print("Токен и id чата заданы переменными окружения — файл не нужен")
+    print("Уведомления: python -m scripts.notify (или в составе run_all)")
 
 
 if __name__ == "__main__":

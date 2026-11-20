@@ -25,8 +25,8 @@ SIMILAR_LIMIT = int(config.WEB["similar_limit"])  # похожих и други
 
 # Почему координаты не точные (ads.coords_status)
 COORDS_PROBLEM = {
-    "city_center": "координаты = центр города (заглушка)",
-    "shared_point": "координаты = общая точка многих авторов (заглушка сайта)",
+    "city_center": "координат нет: сайт поставил центр города (заглушка)",
+    "shared_point": "координат нет: сайт поставил общую точку многих авторов (заглушка)",
 }
 
 
@@ -242,9 +242,10 @@ def ad_page(connection: sqlite3.Connection, ad_id: int) -> str | None:
             (ad["duplicate_group"], ad_id),
         ).fetchall()
         duplicates_block = (
-            f'<div class="box"><h3>Дубли: то же описание или те же фото — {len(duplicate_ads)} '
-            f'(авторов в группе: {ad["duplicate_sellers"]}) '
-            f'<a class="muted" href="/?duplicate_group={ad["duplicate_group"]}">списком →</a></h3>'
+            f'<div class="box"><h3>Эта квартира в других объявлениях — {len(duplicate_ads)} '
+            f'(авторов: {ad["duplicate_sellers"]}) '
+            f'<a class="muted" href="/apartments?group={ad["duplicate_group"]}">сравнить →</a></h3>'
+            f'<p class="muted">Чем связаны: {esc(ad["duplicate_reason"])}</p>'
             f"{ad_cards_grid(connection, duplicate_ads)}</div>"
         )
 

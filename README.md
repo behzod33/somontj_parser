@@ -10,15 +10,20 @@
 
 - Python 3.11+. Сбор, очистка и мини-сайт — только стандартная библиотека.
 - Для входа в аккаунт (телефоны) — окружение `.venv` с Playwright и браузер, указанный в
-  `settings/settings.json` (`auth.browser_engine`, `auth.browser_executable`).
-  Для отправки в PostgreSQL нужен драйвер `psycopg` из того же файла зависимостей:
+  `settings/settings.json`, раздел `auth`. Для отправки в PostgreSQL нужен драйвер `psycopg`
+  из того же файла зависимостей:
   ```
   python -m venv .venv
   .venv\Scripts\python -m pip install -r requirements.txt
   ```
-  По умолчанию используется Chromium Playwright; для системного браузера можно задать
-  `auth.browser_executable`. Если вход выполнен через интегрированный Chromium, сохранённая
-  сессия используется теми же API-запросами без повторного открытия браузера.
+  Какой браузер открывается для входа (`auth` в `settings.json`):
+  - `browser_engine` — движок Playwright (`chromium`);
+  - `browser_channel` — установленный браузер вместо скачанного Playwright, например `"msedge"`.
+    В сети Банка свой Chromium Playwright не скачивается (сеть подменяет SSL-сертификат) — там нужен `"msedge"`;
+  - `browser_executable` — путь к exe браузера, если нужен конкретный файл.
+- Сохранённая сессия (`secrets/somon_session.json`) подставляется и в обычные запросы к сайту:
+  в ней есть cookie Cloudflare, без которого сайт иногда отвечает 429. Если сайт сессию не принял,
+  запросы идут без неё. Отключить: `requests.use_saved_session: false` в `settings.json`.
 - Все команды запускаются из корня проекта.
 
 ## Быстрый старт
@@ -125,25 +130,40 @@ python -m scripts.crawl_contacts                 # 2. до 50 телефонов
 
 ## PostgreSQL
 
-Очищенные таблицы `ads`, `ad_attributes`, `sellers`, `seller_reviews` и метаданные фото `photos`
-можно копировать в PostgreSQL. Текст подключения остаётся только в переменной окружения:
+Очищенные таблицы `ads`, `ad_attributes`, `sellers`, `seller_reviews` и данные о фото `photos`
+(пути и размеры, без самих файлов) можно копировать в PostgreSQL.
 
-```bash
-export POSTGRES_DSN='postgresql://user:password@localhost:5432/database'
-python -m scripts.sync_postgres
+Данные подключения вписываются в файл `secrets/postgres.json` (папка `secrets/` в git не попадает).
+Если файла нет, первый запуск `sync_postgres` создаст шаблон:
+
+```json
+{
+  "host": "localhost",
+  "port": 5432,
+  "database": "postgres",
+  "user": "postgres",
+  "password": "пароль"
+}
 ```
 
-Скрипт создаёт схему `somontj` и отсутствующие таблицы, затем добавляет или обновляет строки
-по первичным ключам (`upsert`). Отсутствующие колонки существующих таблиц тоже добавляются.
-Фотофайлы не передаются — только их пути и метаданные. Чтобы синхронизировать данные автоматически
-в конце полного обхода:
-
-```bash
-python -m scripts.run_all --postgres
+```
+.venv\Scripts\python -m scripts.sync_postgres
+.venv\Scripts\python -m scripts.run_all --postgres     # то же в конце полного обхода
 ```
 
-Имя схемы, размер пакета и таймаут задаются в `settings/settings.json`, раздел `postgres`.
-Не помещайте `POSTGRES_DSN` в git, журнал запуска команд или файл настроек.
+Вместо файла можно задать переменную окружения `POSTGRES_DSN` (`postgresql://пользователь:пароль@сервер:5432/база`).
+Если она задана, файл не читается.
+
+Скрипт создаёт схему `somontj` и недостающие таблицы и колонки, затем заменяет строки каждой таблицы
+на текущие из SQLite. Всё идёт одной транзакцией: если что-то упало, в PostgreSQL остаётся прежняя версия.
+Поэтому в PostgreSQL ровно то же, что в SQLite: строки, которые `build_clean` убрал, там тоже не остаются.
+Имя схемы и таймаут подключения — в `settings/settings.json`, раздел `postgres`.
+
+## Автоматический запуск: Airflow
+
+DAG [airflow/dags/somontj_dag.py](airflow/dags/somontj_dag.py) запускает этапы `run_all` по расписанию, каждый — отдельной задачей.
+Расписание, фильтр и включённые этапы — `settings/settings.json`, раздел `airflow`. Airflow работает только
+на Linux (сервер, WSL, Docker). Установка и настройка — [docs/airflow.md](docs/airflow.md).
 
 ## Мини-сайт для проверки данных
 
@@ -215,9 +235,14 @@ python -m scripts.web --port 8080     # если порт 8000 занят
 
 Готовые файлы: `default.json` — фильтр по умолчанию, `all_rubric_217.json` — вся рубрика без фильтров.
 
-`filters/default.json` необязателен. Если файл удалён, выборка запускается по рубрике по умолчанию
-без фильтров. Если в файле оставлена только `source_url`, рубрика и фильтры восстанавливаются из этой
-ссылки по локальным справочникам БД. Даже лишняя запятая после `source_url` не блокирует запуск.
+Если файла фильтра нет:
+- `filters/default.json` восстанавливается из ссылки `paths.default_filters_url` в `settings.json`
+  (по справочникам БД, а если их ещё нет — через сайт); на экран выводится предупреждение;
+- любой другой файл, указанный в `--filters-file`, — ошибка: опечатка в имени не запустит скачивание
+  всей рубрики. Скачать без фильтра: `--no-filters-file`.
+
+Если в файле осталась только `source_url` или JSON испорчен (например, лишняя запятая), но `source_url`
+в нём читается, рубрика и фильтры восстанавливаются из этой ссылки — тоже с предупреждением.
 
 ### Новый фильтр из ссылки сайта (самый простой способ)
 
@@ -312,6 +337,8 @@ python -m scripts.build_rubrics --root 217 --with-filters  # + подписи и
 | `run_all` | все этапы подряд по фильтру |
 | `make_copy` | лёгкая копия проекта: только код из git, без данных |
 | `setup_project` | первый запуск с нуля: `.venv`, расшифровка кодов, `run_all` |
+| `sync_postgres` | копия очищенных таблиц в PostgreSQL (подключение — `secrets/postgres.json`) |
+| `photo_hashes` | отпечатки фото: одна квартира в разных объявлениях (запуск через `.venv`, нужен Pillow) |
 | `crawl_listing` | этап 1: объявления по фильтру и справочники |
 | `crawl_details` | этап 2: карточки и профили авторов (`--limit`, `--all-ads`) |
 | `crawl_contacts` | этап 3: телефоны и отзывы (`--limit`, `--per-ad`, `--skip-phones`, `--all-ads`) |
@@ -351,12 +378,13 @@ somontj/                 общий код
   districts.py           район города по справочнику settings/districts.json
   changes.py             история изменений объявлений между обходами
   enrich.py              выводимые поля: история цены, дубли, агент или собственник
-  client.py              HTTP-запросы: пауза между запросами, повторы при ошибках
+  client.py              HTTP-запросы: пауза между запросами, повторы при ошибках и 429, сохранённая сессия
   api.py                 обращения к API сайта
   db.py                  схема БД, выбор объявлений последнего обхода
   dictionaries.py        запись справочников: рубрики, города, коды характеристик
-  filters.py             фильтры: файл + командная строка, проверка ключей
-  session.py             сессия аккаунта: cookies из secrets/ для запросов телефона
+  filters.py             фильтры: файл + командная строка, проверка ключей, разбор ссылки сайта
+  session.py             сессия аккаунта: cookies из secrets/ для запросов телефона, запуск браузера
+  postgres.py            копия очищенных таблиц в PostgreSQL
   telegram.py            отправка сообщений в Telegram (Bot API)
   clean.py               правила очистки
   web/                   мини-сайт: common (каркас, стили, время), list_filters, list_page (+CSV), ad_page,
@@ -370,6 +398,8 @@ docs/
   plan.md                план, принятые решения, этапы
   site_structure.md      устройство сайта и API
   database.md            таблицы, правила очистки, примеры SQL
+  airflow.md             автоматический запуск в Airflow
+airflow/dags/            DAG Airflow (somontj_dag.py)
 ```
 
 ## Что пока не сделано

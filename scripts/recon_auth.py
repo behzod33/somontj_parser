@@ -1,7 +1,7 @@
 """АНАЛИЗ — разведка закрытых данных с сессией аккаунта: откуда сайт берёт телефон, профиль автора, отзывы.
 
-Открывает браузер Edge с сохранённой сессией (secrets/somon_session.json, её создаёт scripts/login.py)
-и записывает все запросы сайта к своему API на шагах:
+Открывает браузер (раздел auth в settings.json) с сохранённой сессией (secrets/somon_session.json,
+её создаёт scripts/login.py) и записывает все запросы сайта к своему API на шагах:
     1. главная — проверка, что сессия действует;
     2. страница объявления;
     3. нажатие кнопки показа телефона (одно нажатие — показ телефона на сайте лимитирован);
@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, Response, sync_playwright
 
-from somontj import config
+from somontj import config, session
 from somontj.jsonfile import save_json
 
 LOGIN_CHECK_JS = """
@@ -159,11 +159,7 @@ def main() -> None:
     log = NetworkLog()
 
     with sync_playwright() as playwright:
-        browser_type = getattr(playwright, config.BROWSER_ENGINE)
-        launch_options: dict[str, Any] = {"headless": not args.headed}
-        if config.BROWSER_EXECUTABLE:
-            launch_options["executable_path"] = config.BROWSER_EXECUTABLE
-        browser = browser_type.launch(**launch_options)
+        browser = session.launch_browser(playwright, headless=not args.headed)
         context = browser.new_context(storage_state=config.SESSION_PATH, locale="ru-RU")
         page = context.new_page()
         page.on("response", log.on_response)

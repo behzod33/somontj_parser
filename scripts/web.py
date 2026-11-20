@@ -18,7 +18,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 from somontj import config
-from somontj.web import ad_page, check_page, history, history_page, list_page, seller_page, stats_page
+from somontj.web import (
+    ad_page,
+    apartments_page,
+    check_page,
+    history,
+    history_page,
+    list_page,
+    seller_page,
+    stats_page,
+)
 
 
 def open_read_only() -> sqlite3.Connection:
@@ -68,6 +77,8 @@ class Handler(BaseHTTPRequestHandler):
             return page
         if path == "/seller":
             return seller_page.seller_page(connection, int(params["id"]))
+        if path == "/apartments":
+            return apartments_page.apartments_page(connection, params)
         if path == "/stats":
             page = stats_page.stats_page(connection, params)
             history.remember_search(path, params)

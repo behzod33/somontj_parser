@@ -1,7 +1,7 @@
 """ОТЧЁТ — вход в аккаунт somon.tj и сохранение сессии.
 
-Открывает браузер Edge с сайтом. Вход выполняет владелец аккаунта сам: логин, пароль, код из SMS вводятся
-только в окне браузера и нигде в коде не появляются.
+Открывает браузер с сайтом (какой — раздел auth в settings/settings.json). Вход выполняет владелец аккаунта сам:
+логин, пароль, код из SMS вводятся только в окне браузера и нигде в коде не появляются.
 
 Пока окно открыто, скрипт каждые несколько секунд:
     - сохраняет сессию (cookies, localStorage, IndexedDB) в secrets/somon_session.json;
@@ -22,7 +22,7 @@ import time
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, sync_playwright
 
-from somontj import config
+from somontj import config, session
 
 # Проверка входа изнутри страницы: тем же способом, каким ходит сам сайт
 LOGIN_CHECK_JS = """
@@ -48,11 +48,7 @@ def main() -> None:
     deadline = time.monotonic() + args.timeout_min * 60
 
     with sync_playwright() as playwright:
-        browser_type = getattr(playwright, config.BROWSER_ENGINE)
-        launch_options = {"headless": False}
-        if config.BROWSER_EXECUTABLE:
-            launch_options["executable_path"] = config.BROWSER_EXECUTABLE
-        browser = browser_type.launch(**launch_options)
+        browser = session.launch_browser(playwright, headless=False)
         context = browser.new_context(locale="ru-RU")
         page = context.new_page()
         page.goto(config.SITE_URL + "/")

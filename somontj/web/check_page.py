@@ -69,7 +69,7 @@ def _district_sources(connection: sqlite3.Connection) -> str:
 
 
 def _changes_and_duplicates(connection: sqlite3.Connection) -> str:
-    """Сводка: изменения между обходами, устаревшие карточки, дубли, типы авторов."""
+    """Сводка: изменения между обходами, устаревшие карточки, одна квартира в разных объявлениях, типы авторов."""
     changes_by_field = connection.execute(
         "SELECT field, COUNT(*) AS n, COUNT(DISTINCT ad_id) AS ads FROM raw_ad_changes GROUP BY field ORDER BY n DESC",
     ).fetchall()
@@ -88,8 +88,9 @@ def _changes_and_duplicates(connection: sqlite3.Connection) -> str:
         "<table><tr><th>Изменилось поле</th><th class='num'>Раз</th><th class='num'>Объявлений</th></tr>"
         f"{change_lines}</table>"
         f"<p>Карточек к перезагрузке (объявление изменилось): <b>{outdated}</b> — их обновит crawl_details.</p>"
-        f"<p>Дубли: групп <b>{groups[0]}</b>, объявлений {groups[1]}, групп с разными авторами {groups[2]} "
-        f'— <a href="/?hide_duplicates=1">список без дублей</a>.</p>'
+        f"<p>Одна квартира в разных объявлениях: групп <b>{groups[0]}</b>, объявлений {groups[1]}, "
+        f'групп с разными авторами {groups[2]} — <a href="/apartments">сравнить</a>, '
+        f'<a href="/?hide_duplicates=1">список без повторов</a>.</p>'
         f"<p>Авторы (оценка по признакам): {kind_text}.</p>"
     )
 
@@ -131,7 +132,8 @@ def check_page(connection: sqlite3.Connection) -> str:
     body = f"""
 <h1>Проверка данных</h1>
 <div class="box"><h2>Проблемы</h2>{_problems(connection)}</div>
-<div class="box"><h2>Изменения, дубли, авторы</h2>{_changes_and_duplicates(connection)}</div>
+<div class="box"><h2>Изменения, одна квартира в разных объявлениях, авторы</h2>
+{_changes_and_duplicates(connection)}</div>
 <div class="box"><h2>Район города</h2>{_district_sources(connection)}</div>
 <div class="box"><h2>Коды характеристик без расшифровки</h2>{undecoded_block}</div>
 <div class="box"><h2>Обходы (последние 20)</h2>

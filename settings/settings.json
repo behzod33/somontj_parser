@@ -8,7 +8,9 @@
     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
     "delay_sec": 1.2,
     "timeout_sec": 30,
-    "max_retries": 3
+    "max_retries": 3,
+    "max_retry_after_sec": 120,
+    "use_saved_session": true
   },
   "api_limits": {
     "page_size": 500,
@@ -33,6 +35,7 @@
   },
   "auth": {
     "browser_engine": "chromium",
+    "browser_channel": null,
     "browser_executable": null,
     "login_check_every_sec": 3,
     "login_timeout_min": 15,
@@ -47,6 +50,7 @@
     "secrets_dir": "secrets",
     "session_path": "secrets/somon_session.json",
     "telegram_secrets": "secrets/telegram.json",
+    "postgres_secrets": "secrets/postgres.json",
     "filters_dir": "filters",
     "default_filters_file": "filters/default.json",
     "default_filters_url": "https://somon.tj/nedvizhimost/arenda-kvartir/otoplenie---10/ploshad_min---50/type-appartment-rent---2/dushanbe/?price_min=3000&price_max=4998",
@@ -72,8 +76,14 @@
     "card_fields": ["price", "title", "description", "images", "attrs", "city"]
   },
   "duplicates": {
-    "description": "Дубли: одинаковое описание (после очистки от знаков и регистра, не короче min_description_length) или одинаковый файл фото (md5) в разных объявлениях.",
-    "min_description_length": 80
+    "description": "Одна квартира в разных объявлениях, в том числе у разных авторов. Связь: похожие фото (перцептивный хеш, scripts/photo_hashes.py), одинаковое описание или одинаковый файл фото. Число комнат должно совпадать.",
+    "min_description_length": 80,
+    "text_area_tolerance_pct": 5,
+    "photo_hashes_per_ad": 0,
+    "photo_hash_delay_sec": 0.3,
+    "photo_hash_max_distance": 6,
+    "min_matching_photos": 2,
+    "generic_photo_min_ads": 6
   },
   "seller_kind": {
     "description": "Агент или собственник — по признакам, правила по порядку: аккаунт компании → агент; объявлений на сайте ≥ agent_min_ads → агент; в его объявлениях есть agent_words → агент; объявлений ≤ owner_max_ads → собственник (вероятно); иначе не определено.",
@@ -113,11 +123,24 @@
     "pause_between_messages_sec": 1.1
   },
   "postgres": {
-    "description": "Синхронизация очищенных таблиц SQLite в PostgreSQL. DSN хранится только в переменной окружения и не попадает в git.",
+    "description": "Копия очищенных таблиц SQLite в PostgreSQL. Подключение: переменная dsn_env или файл paths.postgres_secrets (secrets/, не в git).",
     "dsn_env": "POSTGRES_DSN",
     "schema": "somontj",
-    "batch_size": 500,
     "connect_timeout_sec": 10
+  },
+  "airflow": {
+    "description": "Автоматический запуск в Airflow (airflow/dags/somontj_dag.py): те же этапы, что у run_all, каждый — отдельная задача. schedule — cron, время UTC (Душанбе = UTC+5). Пути: переменные окружения SOMONTJ_PROJECT_DIR и SOMONTJ_PYTHON.",
+    "dag_id": "somontj_parser",
+    "schedule": "0 1,7,13 * * *",
+    "filters_file": "filters/default.json",
+    "contacts": true,
+    "photos": true,
+    "photo_hashes": true,
+    "notify": true,
+    "postgres": true,
+    "retries": 2,
+    "retry_delay_min": 15,
+    "stage_timeout_hours": 12
   },
   "web": {
     "port": 8000,
@@ -127,6 +150,8 @@
     "history_limit": 30,
     "page_size": 24,
     "similar_limit": 6,
+    "apartments_per_page": 10,
+    "apartment_thumbs": 4,
     "top_districts": 25,
     "top_sellers": 15,
     "price_buckets": 12,

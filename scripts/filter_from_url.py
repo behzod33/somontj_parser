@@ -20,31 +20,9 @@
 
 import argparse
 from typing import Any
-from urllib.parse import parse_qs, urlparse
 
-from somontj import api, config
+from somontj import api, config, filters
 from somontj.jsonfile import save_json
-
-# Параметры ссылки, которые переносятся в фильтр
-QUERY_FILTER_KEYS = ["price_min", "price_max", "q"]
-# Языковые приставки в адресе
-LANGUAGE_PREFIXES = {"tg", "ru"}
-
-
-def to_value(text: str) -> int | str:
-    """'10' → 10; остальное остаётся строкой."""
-    return int(text) if text.isdigit() else text
-
-
-def parse_url(url: str) -> tuple[list[str], dict[str, str]]:
-    """Ссылка → (части пути, параметры после '?')."""
-    parsed = urlparse(url)
-    assert parsed.netloc.endswith("somon.tj"), f"Это не ссылка somon.tj: {url}"
-    segments = [segment for segment in parsed.path.split("/") if segment]
-    if segments and segments[0] in LANGUAGE_PREFIXES:
-        segments = segments[1:]
-    query = {key: values[0] for key, values in parse_qs(parsed.query).items() if values}
-    return segments, query
 
 
 def build_filters(
@@ -52,31 +30,13 @@ def build_filters(
     query: dict[str, str],
     rubric: dict[str, Any],
 ) -> tuple[api.Filters, list[str]]:
-    """Части пути после рубрики и параметры → фильтры API. Возвращает (фильтры, пояснения)."""
+    """Части пути после рубрики и параметры → фильтры API. Возвращает (фильтры, пояснения).
+
+    Сам разбор — в somontj/filters.py (filters_from_url_parts), здесь — рубрика и города из API сайта.
+    """
     rubric_segments_count = len(api.rubric_path(rubric).split("/"))
-    filter_segments = segments[rubric_segments_count:]
     cities_by_slug = {location["slug"]: location for location in api.get_locations()}
-
-    result: api.Filters = {}
-    notes: list[str] = []
-    for segment in filter_segments:
-        if "---" in segment:
-            field, value = segment.split("---", 1)
-            result[f"attrs__{field}"] = to_value(value)
-            continue
-        city = cities_by_slug.get(segment)
-        assert city is not None, f"Часть ссылки «{segment}» не похожа ни на характеристику, ни на город"
-        result["city"] = city["id"]
-        notes.append(f"{segment} → city={city['id']} ({city['name']})")
-
-    for key, value in query.items():
-        if key in QUERY_FILTER_KEYS:
-            result[key] = to_value(value)
-        elif key in config.FILTER_URL_IGNORED_KEYS:  # служебные: saved_search, page … (settings.json)
-            notes.append(f"параметр {key} пропущен (служебный)")
-        else:
-            notes.append(f"ВНИМАНИЕ: параметр {key}={value} неизвестен и пропущен — проверьте выборку")
-    return result, notes
+    return filters.filters_from_url_parts(segments[rubric_segments_count:], query, cities_by_slug)
 
 
 def explain_attributes(rubric_path: str, result: api.Filters) -> list[str]:
@@ -114,7 +74,7 @@ def main() -> None:
     assert args.overwrite or not path.exists(), f"Файл {path} уже есть. Другое --name или --overwrite"
 
     print("## 1. Как сайт понимает ссылку")
-    segments, query = parse_url(args.url)
+    segments, query = filters.parse_url(args.url)
     site_query = "&".join(f"{key}={value}" for key, value in query.items())
     site_page = api.get_site_listing("/".join(segments), site_query)
     rubric = site_page["rubric"]

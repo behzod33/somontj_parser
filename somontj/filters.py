@@ -38,8 +38,9 @@ import re
 import sqlite3
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
-from somontj import config
+from somontj import api, config
 from somontj.api import Filters
 from somontj.jsonfile import load_json
 
@@ -80,8 +81,120 @@ def add_filter_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+# Параметры ссылки сайта, которые переносятся в фильтр
+URL_QUERY_FILTER_KEYS = ["price_min", "price_max", "q"]
+# Языковые приставки в адресе сайта
+URL_LANGUAGE_PREFIXES = {"tg", "ru"}
+
+
+def url_value(text: str) -> int | str:
+    """'10' → 10; остальное остаётся строкой."""
+    return int(text) if text.isdigit() else text
+
+
+def parse_url(url: str) -> tuple[list[str], dict[str, str]]:
+    """Ссылка сайта → (части пути, параметры после '?')."""
+    parsed = urlparse(url)
+    if not parsed.netloc.endswith("somon.tj"):
+        raise SystemExit(f"Это не ссылка somon.tj: {url}")
+    segments = [segment for segment in parsed.path.split("/") if segment]
+    if segments and segments[0] in URL_LANGUAGE_PREFIXES:
+        segments = segments[1:]
+    query = {key: values[0] for key, values in parse_qs(parsed.query).items() if values}
+    return segments, query
+
+
+def filters_from_url_parts(
+    filter_segments: list[str],
+    query: dict[str, str],
+    cities_by_slug: dict[str, dict[str, Any]],
+) -> tuple[Filters, list[str]]:
+    """Части пути после рубрики и параметры ссылки → фильтры API. Возвращает (фильтры, пояснения).
+
+    cities_by_slug — справочник городов {slug: {"id", "name"}}: из API или из dict_locations.
+    """
+    result: Filters = {}
+    notes: list[str] = []
+    for segment in filter_segments:
+        if "---" in segment:
+            field, value = segment.split("---", 1)
+            result[f"attrs__{field}"] = url_value(value)
+            continue
+        city = cities_by_slug.get(segment)
+        if city is None:
+            raise SystemExit(f"Часть ссылки «{segment}» не похожа ни на характеристику, ни на город")
+        result["city"] = city["id"]
+        notes.append(f"{segment} → city={city['id']} ({city['name']})")
+
+    for key, value in query.items():
+        if key in URL_QUERY_FILTER_KEYS:
+            result[key] = url_value(value)
+        elif key in config.FILTER_URL_IGNORED_KEYS:  # служебные: saved_search, page … (settings.json)
+            notes.append(f"параметр {key} пропущен (служебный)")
+        else:
+            notes.append(f"ВНИМАНИЕ: параметр {key}={value} неизвестен и пропущен — проверьте выборку")
+    return result, notes
+
+
+def _local_rubric_and_cities(segments: list[str]) -> tuple[int, int, dict[str, dict[str, Any]]] | None:
+    """Рубрика ссылки и справочник городов из уже скачанной БД, без сети.
+
+    Возвращает (id рубрики, сколько частей пути занимает рубрика, города) или None,
+    если БД ещё нет или в ней нет нужных справочников.
+    """
+    if not config.DB_PATH.exists():
+        return None
+    connection = sqlite3.connect(f"file:{config.DB_PATH.as_posix()}?mode=ro", uri=True)
+    connection.row_factory = sqlite3.Row
+    try:
+        rubric_id = None
+        rubric_length = 0
+        for row in connection.execute("SELECT rubric_id, path FROM dict_rubrics WHERE path IS NOT NULL"):
+            path_segments = [part for part in row["path"].split("/") if part]
+            path_matches = segments[: len(path_segments)] == path_segments
+            if path_matches and len(path_segments) > rubric_length:
+                rubric_id = int(row["rubric_id"])
+                rubric_length = len(path_segments)
+        cities = {
+            row["slug"]: {"id": int(row["city_id"]), "name": row["name"]}
+            for row in connection.execute("SELECT city_id, name, slug FROM dict_locations WHERE slug IS NOT NULL")
+        }
+    except sqlite3.OperationalError:
+        return None  # в БД ещё нет таблиц справочников
+    finally:
+        connection.close()
+    if rubric_id is None or not cities:
+        return None
+    return rubric_id, rubric_length, cities
+
+
+def filter_from_source_url(source_url: str) -> dict[str, Any]:
+    """Рубрика и фильтры по ссылке сайта: по справочникам БД, а если их нет — через API сайта."""
+    segments, query = parse_url(source_url)
+    local = _local_rubric_and_cities(segments)
+    if local is not None:
+        rubric_id, rubric_length, cities = local
+        print("  ссылка разобрана по справочникам БД (без обращения к сайту)")
+    else:
+        site_query = "&".join(f"{key}={value}" for key, value in query.items())
+        site_page = api.get_site_listing("/".join(segments), site_query)
+        rubric_id = int(site_page["rubric"]["id"])
+        rubric_length = len(api.rubric_path(site_page["rubric"]).split("/"))
+        cities = {location["slug"]: location for location in api.get_locations()}
+        print("  ссылка разобрана через API сайта")
+    result, notes = filters_from_url_parts(segments[rubric_length:], query, cities)
+    for note in notes:
+        print(f"    {note}")
+    return {
+        "rubric": rubric_id,
+        "filters": result,
+        "description": "восстановлено из ссылки сайта",
+        "source_url": source_url,
+    }
+
+
 def _source_url_from_broken_json(path: Path) -> str | None:
-    """Извлекает source_url, если пользователь удалил блок и оставил лишнюю запятую."""
+    """Ищет source_url в файле, который не читается как JSON (например, лишняя запятая)."""
     text = path.read_text(encoding="utf-8")
     match = re.search(r'"source_url"\s*:\s*("(?:\\.|[^"\\])*")', text)
     if not match:
@@ -90,115 +203,63 @@ def _source_url_from_broken_json(path: Path) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _url_value(text: str) -> int | str:
-    return int(text) if text.isdigit() else text
+def _missing_file_filter(path: Path) -> dict[str, Any]:
+    """Файла фильтра нет. Фильтр по умолчанию восстанавливается из ссылки в settings.json.
 
-
-def _from_source_url(source_url: str) -> dict[str, Any]:
-    """Восстанавливает рубрику и фильтры из ссылки на настроенную выдачу сайта."""
-    from scripts.filter_from_url import parse_url
-
-    segments, query = parse_url(source_url)
-    local = _from_source_url_local(segments, query, source_url)
-    if local is not None:
-        return local
-
-    from scripts.filter_from_url import build_filters
-    from somontj import api
-
-    site_query = "&".join(f"{key}={value}" for key, value in query.items())
-    site_page = api.get_site_listing("/".join(segments), site_query)
-    rubric = site_page["rubric"]
-    file_filters, _notes = build_filters(segments, query, rubric)
-    return {
-        "rubric": int(rubric["id"]),
-        "filters": file_filters,
-        "description": site_page.get("title") or "",
-        "source_url": source_url,
-    }
-
-
-def _from_source_url_local(
-    segments: list[str], query: dict[str, str], source_url: str
-) -> dict[str, Any] | None:
-    """Разбирает ссылку по уже скачанным dict_rubrics/dict_locations, без сети."""
-    if not config.DB_PATH.exists():
-        return None
-    connection = sqlite3.connect(f"file:{config.DB_PATH.as_posix()}?mode=ro", uri=True)
-    connection.row_factory = sqlite3.Row
-    try:
-        rubric = None
-        for row in connection.execute(
-            "SELECT rubric_id, path FROM dict_rubrics WHERE path IS NOT NULL"
-        ):
-            path_segments = [part for part in row["path"].split("/") if part]
-            if segments[: len(path_segments)] == path_segments:
-                if rubric is None or len(path_segments) > len(rubric[1]):
-                    rubric = (int(row["rubric_id"]), path_segments)
-        if rubric is None:
-            return None
-
-        cities = {
-            row["slug"]: int(row["city_id"])
-            for row in connection.execute("SELECT city_id, slug FROM dict_locations WHERE slug IS NOT NULL")
-        }
-    finally:
-        connection.close()
-
-    result: Filters = {}
-    for segment in segments[len(rubric[1]) :]:
-        if "---" in segment:
-            field, value = segment.split("---", 1)
-            result[f"attrs__{field}"] = _url_value(value)
-            continue
-        if segment not in cities:
-            return None
-        result["city"] = cities[segment]
-    for key, value in query.items():
-        if key in {"price_min", "price_max", "q"}:
-            result[key] = _url_value(value)
-    return {
-        "rubric": rubric[0],
-        "filters": result,
-        "description": "восстановлено из source_url",
-        "source_url": source_url,
-    }
-
-
-def load_filter_file(path: Path) -> dict[str, Any]:
-    """Читает фильтр; при удалении файла восстанавливает фильтр из source_url в настройках."""
-    if not path.exists():
-        if path == config.DEFAULT_FILTERS_FILE and config.DEFAULT_FILTERS_URL:
-            result = _from_source_url(config.DEFAULT_FILTERS_URL)
-            result["description"] = "файл удалён — восстановлено из source_url"
-            return result
+    Любой другой файл, указанный явно, — ошибка: опечатка в имени не должна молча запускать
+    скачивание всей рубрики без фильтров.
+    """
+    is_default_file = path.resolve() == config.DEFAULT_FILTERS_FILE.resolve()
+    if not is_default_file:
+        raise SystemExit(f"Нет файла фильтра {path}. Без фильтра: --no-filters-file")
+    if not config.DEFAULT_FILTERS_URL:
+        print(f"ВНИМАНИЕ: нет {path} и paths.default_filters_url — скачивание без фильтров")
         return {
             "rubric": config.DEFAULT_RUBRIC_ID,
             "filters": {},
-            "description": "файл отсутствует — без фильтров",
+            "description": "файла нет — без фильтров",
+            "source_url": None,
         }
+    print(f"ВНИМАНИЕ: нет {path} — фильтр восстанавливается из paths.default_filters_url (settings.json)")
+    result = filter_from_source_url(config.DEFAULT_FILTERS_URL)
+    result["description"] = "файла нет — восстановлено из ссылки в settings.json"
+    return result
+
+
+def load_filter_file(path: Path) -> dict[str, Any]:
+    """Читает и проверяет JSON-файл фильтра. Возвращает {"rubric", "filters", "description", "source_url"}.
+
+    Если в файле есть только source_url (без rubric или filters) или JSON испорчен, но source_url
+    в нём читается, — рубрика и фильтры восстанавливаются из этой ссылки.
+    """
+    if not path.exists():
+        return _missing_file_filter(path)
     try:
         data = load_json(path)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as error:
         source_url = _source_url_from_broken_json(path)
         if not source_url:
-            raise SystemExit(
-                f"{path}: некорректный JSON и не найден source_url. "
-                "Исправьте файл или удалите его, чтобы запускаться без фильтров."
-            ) from None
-        return _from_source_url(source_url)
-    assert isinstance(data, dict), f"{path}: ожидается объект JSON"
-    if data.get("source_url") and (data.get("rubric") is None or data.get("filters") is None):
-        return _from_source_url(str(data["source_url"]))
+            raise SystemExit(f"{path}: некорректный JSON ({error}) и в нём нет source_url. Исправьте файл.") from None
+        print(f"ВНИМАНИЕ: {path} — некорректный JSON ({error}); фильтр восстанавливается из source_url")
+        return filter_from_source_url(source_url)
+    if not isinstance(data, dict):
+        raise SystemExit(f"{path}: ожидается объект JSON")
+    has_only_url = data.get("source_url") and (data.get("rubric") is None or data.get("filters") is None)
+    if has_only_url:
+        print(f"{path}: нет rubric или filters — фильтр восстанавливается из source_url")
+        return filter_from_source_url(str(data["source_url"]))
 
     rubric = data.get("rubric", config.DEFAULT_RUBRIC_ID)
     if not isinstance(rubric, int):
         raise SystemExit(f"{path}: поле rubric должно быть числом (id рубрики)")
     file_filters = data.get("filters") or {}
-    assert isinstance(file_filters, dict), f"{path}: поле filters должно быть объектом"
+    if not isinstance(file_filters, dict):
+        raise SystemExit(f"{path}: поле filters должно быть объектом")
     for key, value in file_filters.items():
-        assert key not in RESERVED_KEYS, f"{path}: ключ {key} нельзя задавать в filters (рубрика — поле rubric)"
-        assert isinstance(value, (int, str)), f"{path}: значение {key} должно быть числом или строкой"
+        if key in RESERVED_KEYS:
+            raise SystemExit(f"{path}: ключ {key} нельзя задавать в filters (рубрика — поле rubric)")
+        if not isinstance(value, (int, str)):
+            raise SystemExit(f"{path}: значение {key} должно быть числом или строкой")
     return {
         "rubric": rubric,
         "filters": dict(file_filters),

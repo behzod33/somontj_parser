@@ -45,9 +45,9 @@ PARAM_LABELS = {
     "with_phone": "есть телефон",
     "exact_coords": "точные координаты",
     "price_dropped": "цена снижалась",
-    "hide_duplicates": "без дублей",
+    "hide_duplicates": "одна квартира — одно объявление",
     "seller_kind": "автор",
-    "duplicate_group": "группа дублей",
+    "duplicate_group": "одна квартира, группа",
     "active": "только на сайте",
     "problem": "проблема",
 }
@@ -162,7 +162,7 @@ CSV_COLUMNS = [
     "latitude", "longitude", "coords_status", "coords_is_exact", "coords_shared_sellers",
     "created_at", "raised_at", "last_activity_at",
     "price_first", "price_change_pct", "price_changes", "price_changed_at", "changes_count",
-    "duplicate_group", "duplicate_count", "duplicate_sellers",
+    "duplicate_group", "duplicate_count", "duplicate_sellers", "duplicate_reason",
     "seller_id", "seller_name", "seller_kind",
     "phone_any", "photos_count", "photos_downloaded", "photos_dir", "removed_at",
 ]

@@ -119,6 +119,11 @@ def build_ad_row(
     if latitude is not None and longitude is not None:
         shared_sellers = sellers_per_point.get(clean.point_key(latitude, longitude), 0)
     coords_status = clean.coords_status(latitude, longitude, city_center, shared_sellers)
+    # Заглушка (центр города или общая точка сайта) — это не адрес, а пустое значение: в чистом слое NULL.
+    # Исходная точка остаётся в raw_ads, причина — в coords_status.
+    coords_is_placeholder = coords_status in (clean.COORDS_CITY_CENTER, clean.COORDS_SHARED_POINT)
+    clean_latitude = None if coords_is_placeholder else latitude
+    clean_longitude = None if coords_is_placeholder else longitude
 
     attrs = source.get("attrs") or {}
     district_raw = attrs.get("attrs__district")
@@ -158,8 +163,8 @@ def build_ad_row(
         "district": district,
         "district_admin": district_admin,
         "district_admin_source": district_admin_source,
-        "latitude": latitude,
-        "longitude": longitude,
+        "latitude": clean_latitude,
+        "longitude": clean_longitude,
         "coords_status": coords_status,
         "coords_is_exact": None if coords_status is None else clean.to_flag(coords_status == clean.COORDS_EXACT),
         "coords_shared_sellers": shared_sellers if coords_status is not None else None,
@@ -268,23 +273,48 @@ def add_history_and_duplicates(connection: sqlite3.Connection, rows: list[dict[s
     photo_md5_by_ad: dict[int, set[str]] = defaultdict(set)
     for photo in connection.execute("SELECT ad_id, file_md5 FROM photos WHERE file_md5 IS NOT NULL"):
         photo_md5_by_ad[photo["ad_id"]].add(photo["file_md5"])
-    groups = enrich.duplicate_groups(rows, photo_md5_by_ad)
+    hashes_by_ad: dict[int, list[str]] = defaultdict(list)
+    for photo in connection.execute("SELECT ad_id, dhash FROM photo_hashes"):
+        hashes_by_ad[photo["ad_id"]].append(photo["dhash"])
+    photo_links, generic_photos = enrich.similar_photo_links(rows, hashes_by_ad)
+    groups = enrich.duplicate_groups(rows, photo_md5_by_ad, photo_links)
     for row in rows:
         group = groups.get(row["ad_id"])
         row["duplicate_group"] = group["group"] if group else None
         row["duplicate_count"] = group["count"] if group else None
         row["duplicate_sellers"] = group["sellers"] if group else None
+        row["duplicate_reason"] = group["reason"] if group else None
 
     changed = sum(1 for row in rows if row["changes_count"])
     price_down = sum(1 for row in rows if (row["price_change_pct"] or 0) < 0)
     price_up = sum(1 for row in rows if (row["price_change_pct"] or 0) > 0)
     print(f"    изменились между обходами: {changed}; цена снижена: {price_down}, повышена: {price_up}")
+    print_duplicate_stats(rows, hashes_by_ad, photo_links, generic_photos)
+
+
+def print_duplicate_stats(
+    rows: list[dict[str, Any]],
+    hashes_by_ad: dict[int, list[str]],
+    photo_links: set[tuple[int, int]],
+    generic_photos: int,
+) -> None:
+    """Итог группировки «одна квартира в разных объявлениях»."""
+    ads_with_hashes = sum(1 for row in rows if row["ad_id"] in hashes_by_ad)
+    print(
+        f"    отпечатки фото: у {ads_with_hashes} из {len(rows)} объявлений (scripts.photo_hashes); "
+        f"пар с похожими фото: {len(photo_links)}; общих фото (логотип, фасад) не учтено: {generic_photos}",
+    )
     group_ids = {row["duplicate_group"] for row in rows if row["duplicate_group"]}
     cross_seller = {row["duplicate_group"] for row in rows if (row["duplicate_sellers"] or 0) > 1}
+    grouped_ads = sum(1 for row in rows if row["duplicate_group"])
     print(
-        f"    дубли (одинаковое описание ≥ {config.DUPLICATE_MIN_DESCRIPTION} символов или одинаковый файл фото): "
-        f"групп {len(group_ids)}, объявлений {len(groups)}; групп с разными авторами: {len(cross_seller)}",
+        f"    одна квартира в разных объявлениях: групп {len(group_ids)}, объявлений {grouped_ads}; "
+        f"групп с разными авторами: {len(cross_seller)}",
     )
+    reasons = Counter(row["duplicate_reason"] for row in rows if row["duplicate_group"] == row["ad_id"])
+    print(f"    чем связаны группы: {dict(reasons.most_common())}")
+    sizes = Counter(row["duplicate_count"] for row in rows if row["duplicate_group"] == row["ad_id"])
+    print(f"    размер групп (объявлений: групп): {dict(sorted(sizes.items()))}")
 
 
 def step_1_ads(connection: sqlite3.Connection, raw_ads: list[dict[str, Any]]) -> None:
@@ -324,7 +354,7 @@ def step_1_ads(connection: sqlite3.Connection, raw_ads: list[dict[str, Any]]) ->
     coords_counts = Counter(row["coords_status"] or "нет координат" for row in rows)
     print(
         f"    координаты (coords_status): {dict(coords_counts.most_common())}; заглушка — центр своего города "
-        f"или та же точка у ≥ {config.SHARED_POINT_MIN_SELLERS} разных авторов",
+        f"или та же точка у ≥ {config.SHARED_POINT_MIN_SELLERS} разных авторов; у заглушек latitude/longitude = NULL",
     )
     print(f"    без подрубрики (числа комнат): {sum(1 for row in rows if row['subrubric_name'] is None)}")
     print(f"    число комнат из названия подрубрики не извлечено: {sum(1 for row in rows if row['rooms'] is None)}")
@@ -519,6 +549,12 @@ def step_5_checks(connection: sqlite3.Connection) -> None:
     ).fetchone()[0]
     assert sellers_missing == 0, f"Объявлений с продавцом, которого нет в sellers: {sellers_missing}"
     print("OK: у каждого объявления продавец есть в sellers")
+
+    placeholders_with_point = connection.execute(
+        "SELECT COUNT(*) FROM ads WHERE coords_is_exact = 0 AND (latitude IS NOT NULL OR longitude IS NOT NULL)",
+    ).fetchone()[0]
+    assert placeholders_with_point == 0, f"У заглушек остались координаты: {placeholders_with_point}"
+    print("OK: у заглушек координаты пустые (NULL), причина — в coords_status")
 
     photo_paths = [row["file_path"] for row in connection.execute("SELECT file_path FROM photos")]
     files_missing = [path for path in photo_paths if not (config.PROJECT_DIR / path).exists()]

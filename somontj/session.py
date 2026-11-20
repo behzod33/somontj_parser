@@ -4,7 +4,7 @@
 в secrets/somon_session.json. Здесь из неё берутся cookies сайта; браузер для запросов не нужен.
 """
 
-import json
+from typing import Any
 
 from somontj import client, config
 
@@ -14,11 +14,10 @@ def load_cookie() -> str:
     assert config.SESSION_PATH.exists(), (
         f"Нет сессии {config.SESSION_PATH}. Войдите в аккаунт: .venv\\Scripts\\python -m scripts.login"
     )
-    state = json.loads(config.SESSION_PATH.read_text(encoding="utf-8"))
-    cookies = [cookie for cookie in state.get("cookies", []) if cookie["domain"].endswith("somon.tj")]
+    cookies = client.saved_session_cookies()
     names = {cookie["name"] for cookie in cookies}
     assert "sessionid" in names, "В сессии нет cookie sessionid — вход не выполнен. Запустите scripts.login"
-    return "; ".join(f"{cookie['name']}={cookie['value']}" for cookie in cookies)
+    return client.cookie_header(cookies)
 
 
 def check_cookie(cookie: str) -> None:
@@ -29,3 +28,20 @@ def check_cookie(cookie: str) -> None:
         raise SystemExit(
             f"Сессия не действует ({error}). Войдите заново: .venv\\Scripts\\python -m scripts.login",
         ) from error
+
+
+def launch_browser(playwright: Any, headless: bool) -> Any:
+    """Открывает браузер для входа в аккаунт (Playwright). Настройки — раздел auth в settings.json.
+
+    browser_engine     — движок Playwright: chromium, firefox, webkit;
+    browser_channel    — установленный браузер вместо скачанного Playwright, например msedge
+                         (в сети Банка свой Chromium Playwright не скачивается: сеть подменяет SSL-сертификат);
+    browser_executable — путь к exe браузера, если нужен конкретный файл.
+    """
+    browser_type = getattr(playwright, config.BROWSER_ENGINE)
+    launch_options: dict[str, Any] = {"headless": headless}
+    if config.BROWSER_CHANNEL:
+        launch_options["channel"] = config.BROWSER_CHANNEL
+    if config.BROWSER_EXECUTABLE:
+        launch_options["executable_path"] = config.BROWSER_EXECUTABLE
+    return browser_type.launch(**launch_options)

@@ -25,16 +25,18 @@ UNITS: dict[str, str] = config.WEB["units"]
 CSS = """
 :root { color-scheme: light; --green: #1f6f43; --green-light: #e7f3ec; --bg: #f3f4f6; --card: #fff;
         --text: #1d1d1f; --muted: #6b7280; --line: #e5e7eb; --warn: #fff1dc; --bad: #fde2e2; --ok: #dcf5e4;
-        --input: #fff; --badge: #eef0f3; --photo: #e5e7eb; --pre: #f7f7f8; --shadow: rgba(0,0,0,.12); }
+        --input: #fff; --badge: #eef0f3; --photo: #e5e7eb; --pre: #f7f7f8; --shadow: rgba(0,0,0,.12);
+        --green-bg: #1f6f43; }
 :root[data-theme="dark"] { color-scheme: dark; --green: #4dbb7a; --green-light: #173c2a; --bg: #111513;
         --card: #1b211e; --text: #ecf2ee; --muted: #a6b0aa; --line: #334039; --warn: #4b3a1d;
         --bad: #512929; --ok: #1d4930; --input: #242c27; --badge: #303a34; --photo: #242b27;
-        --pre: #151a17; --shadow: rgba(0,0,0,.4); }
+        --pre: #151a17; --shadow: rgba(0,0,0,.4);
+        --green-bg: #24683f; }
 * { box-sizing: border-box; }
 body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: var(--bg);
        color: var(--text); font-size: 14px; }
 a { color: var(--green); }
-header { background: var(--green); color: #fff; position: sticky; top: 0; z-index: 10; }
+header { background: var(--green-bg); color: #fff; position: sticky; top: 0; z-index: 10; }
 header .inner { max-width: 1240px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 16px; align-items: center;
                 flex-wrap: wrap; }
 header a { color: #fff; text-decoration: none; font-weight: 600; padding: 4px 8px; border-radius: 6px; }
@@ -55,7 +57,7 @@ h3 { font-size: 16px; margin: 0 0 8px; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--badge);
          margin: 2px 2px 0 0; white-space: nowrap; }
 .badge.warn { background: var(--warn); } .badge.bad { background: var(--bad); } .badge.ok { background: var(--ok); }
-.btn { display: inline-block; padding: 7px 12px; border-radius: 8px; background: var(--green); color: #fff;
+.btn { display: inline-block; padding: 7px 12px; border-radius: 8px; background: var(--green-bg); color: #fff;
        text-decoration: none; border: 0; cursor: pointer; font-size: 14px; }
 .btn.light { background: var(--green-light); color: var(--green); }
 table { border-collapse: collapse; width: 100%; }
@@ -72,7 +74,8 @@ details.filters-wrap > summary::-webkit-details-marker { display: none; }
 form.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 form.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 form.filters input, form.filters select { padding: 6px; font-size: 14px; border: 1px solid var(--line);
-                                          border-radius: 6px; background: var(--input); color: var(--text); width: 100%; }
+                                          border-radius: 6px; background: var(--input); color: var(--text);
+                                          width: 100%; }
 form.filters .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; grid-column: 1 / -1; }
 form.filters .checks label { flex-direction: row; align-items: center; gap: 5px; color: var(--text); font-size: 13px; }
 form.filters .checks input { width: auto; }
@@ -100,7 +103,7 @@ form.filters .actions { display: flex; gap: 8px; align-items: end; }
 /* Пагинация */
 .pager { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0; }
 .pager a, .pager span { padding: 5px 10px; border-radius: 6px; background: var(--card); text-decoration: none; }
-.pager span.current { background: var(--green); color: #fff; }
+.pager span.current { background: var(--green-bg); color: #fff; }
 
 /* Объявление */
 .ad-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
@@ -139,6 +142,7 @@ form.filters .actions { display: flex; gap: 8px; align-items: end; }
 
 NAV = [
     ("/", "Объявления"),
+    ("/apartments", "Одна квартира"),
     ("/stats", "Аналитика"),
     ("/history", "История"),
     ("/check", "Проверка данных"),
@@ -354,7 +358,10 @@ def ad_card(row: sqlite3.Row, attributes: dict[str, sqlite3.Row], viewed: bool =
     if row["quality_issues"]:
         badges.append(f'<span class="badge bad" title="{esc(row["quality_issues"])}">данные под вопросом</span>')
     if row["duplicate_count"]:
-        badges.append(f'<span class="badge warn">дубль ×{row["duplicate_count"]}</span>')
+        title = esc(row["duplicate_reason"] or "")
+        badges.append(
+            f'<span class="badge warn" title="{title}">квартира в {row["duplicate_count"]} объявл.</span>',
+        )
     if row["seller_kind"]:
         badges.append(f'<span class="badge">{esc(row["seller_kind"])}</span>')
     if viewed:

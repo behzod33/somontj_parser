@@ -35,6 +35,7 @@ DB_PATH = _path("db_path")
 SECRETS_DIR = _path("secrets_dir")  # сессия аккаунта; в git не попадает
 SESSION_PATH = _path("session_path")
 TELEGRAM_SECRETS = _path("telegram_secrets")  # токен бота и id чата; в git не попадает
+POSTGRES_SECRETS = _path("postgres_secrets")  # данные подключения к PostgreSQL; в git не попадает
 TELEGRAM = SETTINGS["telegram"]
 POSTGRES = SETTINGS["postgres"]
 FILTERS_DIR = _path("filters_dir")
@@ -50,6 +51,9 @@ USER_AGENT = SETTINGS["requests"]["user_agent"]
 REQUEST_DELAY_SEC = float(SETTINGS["requests"]["delay_sec"])  # пауза между любыми двумя запросами
 REQUEST_TIMEOUT_SEC = float(SETTINGS["requests"]["timeout_sec"])
 MAX_RETRIES = int(SETTINGS["requests"]["max_retries"])
+MAX_RETRY_AFTER_SEC = float(SETTINGS["requests"]["max_retry_after_sec"])  # предел паузы по Retry-After (429)
+# Подставлять сохранённую сессию (secrets/) в обычные запросы к сайту: cf_clearance снимает 429 Cloudflare
+USE_SAVED_SESSION = bool(SETTINGS["requests"]["use_saved_session"])
 
 # Ограничения API, найденные при разведке
 PAGE_SIZE = int(SETTINGS["api_limits"]["page_size"])  # максимум объявлений на странице списка
@@ -68,6 +72,7 @@ DB_BUSY_RETRY_DELAY_SEC = float(SETTINGS["database"]["busy_retry_delay_sec"])
 
 # Вход в аккаунт: браузер, найденный в системе
 BROWSER_ENGINE = SETTINGS["auth"]["browser_engine"]
+BROWSER_CHANNEL = SETTINGS["auth"].get("browser_channel")
 BROWSER_EXECUTABLE = SETTINGS["auth"].get("browser_executable")
 LOGIN_CHECK_EVERY_SEC = float(SETTINGS["auth"]["login_check_every_sec"])
 LOGIN_TIMEOUT_MIN = int(SETTINGS["auth"]["login_timeout_min"])
@@ -85,6 +90,13 @@ LANDMARK_MIN_LENGTH = int(SETTINGS["district_landmarks"]["min_length"])  # ко�
 TRACKED_FIELDS: list[str] = SETTINGS["changes"]["tracked_fields"]
 CARD_FIELDS: set[str] = set(SETTINGS["changes"]["card_fields"])
 DUPLICATE_MIN_DESCRIPTION = int(SETTINGS["duplicates"]["min_description_length"])
+# Одна квартира в разных объявлениях (settings.json, раздел duplicates)
+DUPLICATE_TEXT_AREA_TOLERANCE_PCT = float(SETTINGS["duplicates"]["text_area_tolerance_pct"])
+PHOTO_HASHES_PER_AD = int(SETTINGS["duplicates"]["photo_hashes_per_ad"])  # 0 — все фото объявления
+PHOTO_HASH_DELAY_SEC = float(SETTINGS["duplicates"]["photo_hash_delay_sec"])  # пауза между превью (CDN фото)
+PHOTO_HASH_MAX_DISTANCE = int(SETTINGS["duplicates"]["photo_hash_max_distance"])  # из 64 бит, не больше 7
+MIN_MATCHING_PHOTOS = int(SETTINGS["duplicates"]["min_matching_photos"])
+GENERIC_PHOTO_MIN_ADS = int(SETTINGS["duplicates"]["generic_photo_min_ads"])
 SELLER_KIND = SETTINGS["seller_kind"]
 
 # Разное

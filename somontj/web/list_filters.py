@@ -29,10 +29,10 @@ PROBLEMS = {
     "no_card": ("нет подробной карточки", "a.has_card = 0"),
     "no_phone": ("нет телефона", f"{PHONE_SQL} IS NULL"),
     "coords_placeholder": (
-        "координаты — заглушка (центр города или общая точка многих авторов)",
+        "координаты пустые: заглушка (центр города или общая точка многих авторов)",
         "a.coords_is_exact = 0",
     ),
-    "no_coords": ("координат нет", "a.coords_status IS NULL"),
+    "no_coords": ("сайт не дал координат", "a.coords_status IS NULL"),
     "no_price": ("нет цены", "a.price IS NULL"),
     "no_description": ("нет описания", "a.description IS NULL"),
     "undecoded": (
@@ -115,7 +115,7 @@ def where(params: dict[str, str]) -> tuple[str, list[Any]]:
     if params.get("price_dropped"):
         conditions.append("a.price_change_pct < 0")
     if params.get("hide_duplicates"):
-        # из группы дублей показываем одно объявление — с наименьшим id (он же номер группы)
+        # из группы «одна квартира» показываем одно объявление — с наименьшим id (он же номер группы)
         conditions.append("(a.duplicate_group IS NULL OR a.ad_id = a.duplicate_group)")
     if params.get("active"):
         conditions.append("a.removed_at IS NULL")
@@ -254,7 +254,7 @@ def filters_form(connection: sqlite3.Connection, params: dict[str, str], action:
     {checkbox("with_phone", "есть телефон")}
     {checkbox("exact_coords", "точные координаты")}
     {checkbox("price_dropped", "цена снижалась")}
-    {checkbox("hide_duplicates", "скрыть дубли")}
+    {checkbox("hide_duplicates", "одна квартира — одно объявление")}
     {checkbox("active", "только на сайте")}
     {view_input}
     <span class="actions"><button class="btn" type="submit">Показать</button>

@@ -10,7 +10,6 @@ Fallback — secrets/telegram.json (создаёт владелец, см. scrip
 """
 
 import json
-import os
 import time
 import urllib.error
 import urllib.request
@@ -26,12 +25,18 @@ class TelegramError(Exception):
     """Telegram ответил ошибкой или недоступен."""
 
 
+def read_secrets_file() -> dict[str, Any]:
+    """Содержимое secrets/telegram.json или пустой словарь, если файла нет."""
+    if not config.TELEGRAM_SECRETS.exists():
+        return {}
+    return json.loads(config.TELEGRAM_SECRETS.read_text(encoding="utf-8"))
+
+
 def load_secrets() -> dict[str, Any]:
-    secrets: dict[str, Any] = {}
-    if config.TELEGRAM_SECRETS.exists():
-        secrets = json.loads(config.TELEGRAM_SECRETS.read_text(encoding="utf-8"))
-    secrets["bot_token"] = os.environ.get("TELEGRAM_BOT_TOKEN") or secrets.get("bot_token")
-    secrets["chat_id"] = os.environ.get("TELEGRAM_CHAT_ID") or secrets.get("chat_id")
+    """Токен бота и id чата: переменные окружения важнее файла secrets/telegram.json."""
+    secrets = read_secrets_file()
+    secrets["bot_token"] = config.TELEGRAM_BOT_TOKEN or secrets.get("bot_token")
+    secrets["chat_id"] = config.TELEGRAM_CHAT_ID or secrets.get("chat_id")
     if not secrets.get("bot_token"):
         raise TelegramError(
             "Нет токена Telegram. Задайте TELEGRAM_BOT_TOKEN или запустите: "
